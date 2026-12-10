@@ -1,33 +1,80 @@
 from collections import Counter
+from ..agreement.contracts import FAMILY, LEAF, MISSING_SIDE, SAME_REVIEWER
 from ..agreement.service import population
 from ..roster.contracts import int_value
 from ..taxonomy.contracts import ident
-from ..taxonomy.service import labels
+from ..taxonomy.service import labels, meta
 from .archive import DDL, compose, get, parse, store
 from .contracts import Offer
 
 
+def _exclusion(pair, layer, reason):
+    entry={'clip':pair.clip,'locale':pair.locale,'reason':reason,
+           'left_dictionary':pair.left['dictionary'],'right_dictionary':pair.right['dictionary']}
+    if layer==FAMILY:
+        entry['left_bridge']=pair.left['bridge']
+        entry['right_bridge']=pair.right['bridge']
+        entry['left_family']=pair.left['family']
+        entry['right_family']=pair.right['family']
+    else:
+        entry['left_label']=pair.left['label']
+        entry['right_label']=pair.right['label']
+    return entry
+
+
 def create(conn,body):
     offer=Offer.read(body)
+    layer=offer.granularity
     before=get(conn,offer.export)
     if before is not None:
-        if before['board']!=offer.board:
+        if before['board']!=offer.board or before['granularity']!=layer:
             raise ValueError('export identifier already taken')
         return {'status':'existing',**metadata(conn,offer.export)}
     board,roster,pairs,pending,repeat=population(conn,body)
+    board_header=meta(conn,board['dictionary'])
     known=set(labels(conn,board['dictionary']))
     line=[]
-    unknown=[]
+    excluded=[]
+    for clip in pending:
+        excluded.append({'clip':clip,'locale':roster[clip]['locale'],'reason':MISSING_SIDE})
+    for clip in repeat:
+        excluded.append({'clip':clip,'locale':roster[clip]['locale'],'reason':SAME_REVIEWER})
     for pair in pairs:
-        if not pair.matches or pair.left['label'] not in known:
-            unknown.append(pair.clip)
+        reason=pair.unsupported_reason(layer)
+        if reason is not None:
+            excluded.append(_exclusion(pair,layer,reason))
+            continue
+        if not pair.agrees_at(layer):
+            excluded.append(_exclusion(pair,layer,'different_'+layer))
             continue
         row=roster[pair.clip]
-        line.append({**row,'label':pair.left['label']})
+        if layer==LEAF:
+            if pair.left['label'] not in known:
+                excluded.append(_exclusion(pair,layer,'label_not_in_board_dictionary'))
+                continue
+            label=pair.left['label']
+        else:
+            label=pair.left['family']
+        line.append({**row,'label':label})
+    excluded.sort(key=lambda entry:entry['clip'])
     document,digest=compose(line)
-    report={'roster_seal':board['seal'],'included':len(line),'unresolved':sorted(pending+repeat+unknown),
+    if layer==LEAF:
+        identity={'schema':LEAF,'dictionary':board['dictionary'],'digest':board_header['digest']}
+        stored_dictionary=board['dictionary']
+    else:
+        bridge=board_header['bridge']
+        sources=set()
+        for pair in pairs:
+            if pair.family_supported and pair.agrees_at(FAMILY):
+                sources.add(pair.left['dictionary'])
+                sources.add(pair.right['dictionary'])
+        identity={'schema':FAMILY,'bridge':bridge,'dictionaries':sorted(sources)}
+        stored_dictionary=bridge
+    report={'roster_seal':board['seal'],'granularity':layer,'label_identity':identity,
+            'included':len(line),'unresolved':sorted(entry['clip'] for entry in excluded),
+            'exclusions':excluded,
             'label_counts':dict(sorted(Counter(entry['label'] for entry in line).items()))}
-    store(conn,offer.export,offer.board,'leaf',board['dictionary'],digest,document,report)
+    store(conn,offer.export,offer.board,layer,stored_dictionary,digest,document,report)
     return {'status':'prepared',**metadata(conn,offer.export)}
 
 
@@ -85,7 +132,8 @@ def locate(conn,body):
     for entry in parse(record['csv']):
         if entry['clip']==target:
             return {'export':record['export'],'included':True,'entry':entry}
-    return {'export':record['export'],'included':False,'unresolved':target in record['unresolved']}
+    reason=next((item['reason'] for item in record['exclusions'] if item['clip']==target),None)
+    return {'export':record['export'],'included':False,'unresolved':target in record['unresolved'],'reason':reason}
 
 
 def check(conn,body):
@@ -112,9 +160,10 @@ def unresolved_span(conn,body):
     manifest=fetch(conn,body['export'])
     start=ident(body['after']) if body.get('after') else ''
     cap=int_value(body.get('limit',50),1,1000)
-    records=[clip for clip in manifest['unresolved'] if clip>start]
-    return {'export':manifest['export'],'pending':records[:cap],'remaining':max(0,len(records)-cap),
-            'next':records[cap-1] if len(records)>cap else None}
+    records=[entry for entry in manifest['exclusions'] if entry['clip']>start]
+    return {'export':manifest['export'],'pending':[entry['clip'] for entry in records[:cap]],
+            'exclusions':records[:cap],'remaining':max(0,len(records)-cap),
+            'next':records[cap-1]['clip'] if len(records)>cap else None}
 
 
 def summary_by_locale(conn,body):
@@ -124,4 +173,5 @@ def summary_by_locale(conn,body):
         group=counts.setdefault(row['locale'],{'included':0,'duration_ms':0})
         group['included']+=1
         group['duration_ms']+=row['length_ms']
-    return {'export':manifest['export'],'schema':manifest['schema'],'by_locale':counts,'unresolved':len(manifest['unresolved'])}
+    return {'export':manifest['export'],'schema':manifest['schema'],'granularity':manifest['granularity'],
+            'by_locale':counts,'unresolved':len(manifest['unresolved'])}

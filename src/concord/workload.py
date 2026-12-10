@@ -70,6 +70,7 @@ def fuzz(seed,cycles):
                 execute(conn,'forms','submit',{'board':'tape','judgments':forms[offset:last]})
                 offset=last
             total=execute(conn,'report','summary',{'board':'tape'})
-            if (total['paired'],total['same_labels'],total['kappa'])!=(6,6,'1'):
+            leaf=total['layers']['leaf']
+            if (leaf['comparable'],leaf['same'],leaf['kappa'])!=(6,6,'1'):
                 raise AssertionError('split or revision order affected report')
     return {'seed':seed,'rounds':cycles,'invariant':'pair count and agreement preserved'}

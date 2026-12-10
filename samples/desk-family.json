@@ -1,0 +1,10 @@
+{
+  "client": "desk",
+  "version": 2,
+  "expected": 1,
+  "schema": "family",
+  "dictionary": "mobility",
+  "boards": [
+    "station"
+  ]
+}

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from ..agreement.contracts import GRANULARITIES, LEAF
 from ..taxonomy.contracts import ident
 
 
@@ -6,7 +7,11 @@ from ..taxonomy.contracts import ident
 class Offer:
     export: str
     board: str
+    granularity: str
 
     @classmethod
     def read(cls, data):
-        return cls(ident(data['export']), ident(data['board']))
+        granularity=data.get('granularity',LEAF)
+        if granularity not in GRANULARITIES:
+            raise ValueError('granularity must be leaf or family')
+        return cls(ident(data['export']), ident(data['board']), granularity)

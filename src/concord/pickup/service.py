@@ -20,6 +20,8 @@ def collect(conn,body):
     item=fetch(conn,action.export)
     if item['board'] not in profile['boards']:
         raise ValueError('client is outside the board')
+    if item['schema']!=profile['schema'] or item['dictionary']!=profile['dictionary']:
+        raise ValueError('export does not match the client configuration')
     return {'status':'collected',**grant(conn,action,profile['version'],item['sha256'])}
 
 

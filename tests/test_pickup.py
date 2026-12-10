@@ -31,6 +31,21 @@ class TestPickup(ReviewCase):
             self.use('pickup collect',client='desk',export='outside',request='new')
         self.expect('pickup active',{'client':'desk'},downloads=[{'export':'run01','valid_tickets':1}])
 
+    def test_collect_requires_schema_and_dictionary_to_match_profile(self):
+        self.publication()
+        self.use('export create',board='station',export='fam',granularity='family')
+        self.use('client update',**PROFILE)
+        # leaf/current profile cannot claim a family/mobility package
+        with self.assertRaisesRegex(ValueError,'client configuration'):
+            self.use('pickup collect',client='desk',export='fam',request='family-run')
+        # family/mobility profile cannot claim the leaf package
+        self.use('client update',**{**PROFILE,'version':2,'expected':1,'schema':'family','dictionary':'mobility'})
+        with self.assertRaisesRegex(ValueError,'client configuration'):
+            self.use('pickup collect',client='desk',export='run01',request='leaf-run')
+        claim=self.expect('pickup collect',{'client':'desk','export':'fam','request':'family-run'},
+                          status='collected',profile_version=2)
+        self.assertEqual(claim['export'],'fam')
+
     def test_revocation_blocks_download_and_repeated_grant(self):
         receipt=self.ticket()
         query={'client':'desk','ticket':receipt['ticket']}

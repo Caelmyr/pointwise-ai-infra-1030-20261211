@@ -1,0 +1,45 @@
+{
+  "board": "station",
+  "judgments": [
+    {
+      "clip": "a",
+      "role": "east",
+      "label": "x-rail",
+      "dictionary": "current",
+      "revision": 1,
+      "by": "mei"
+    },
+    {
+      "clip": "b",
+      "role": "east",
+      "label": "y-bus",
+      "dictionary": "current",
+      "revision": 1,
+      "by": "mei"
+    },
+    {
+      "clip": "b",
+      "role": "west",
+      "label": "y-bus",
+      "dictionary": "current",
+      "revision": 1,
+      "by": "mei"
+    },
+    {
+      "clip": "c",
+      "role": "east",
+      "label": "x-rail",
+      "dictionary": "current",
+      "revision": 1,
+      "by": "mei"
+    },
+    {
+      "clip": "c",
+      "role": "west",
+      "label": "z-tram",
+      "dictionary": "elsewhere",
+      "revision": 1,
+      "by": "park"
+    }
+  ]
+}

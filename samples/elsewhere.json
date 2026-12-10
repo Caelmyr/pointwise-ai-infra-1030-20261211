@@ -1,0 +1,12 @@
+{
+  "dictionary": "elsewhere",
+  "bridge": "transit",
+  "language": "multi",
+  "labels": [
+    {
+      "code": "z-tram",
+      "family": "railcar",
+      "meaning": "tram"
+    }
+  ]
+}

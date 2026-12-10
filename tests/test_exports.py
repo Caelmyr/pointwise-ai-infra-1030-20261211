@@ -6,6 +6,9 @@ class TestExports(ReviewCase):
     def test_canonical_artifact_and_preview_paging(self):
         package=self.publication()
         self.assertEqual(package['label_counts'],{'x-rail':1,'y-bus':1})
+        self.assertEqual(package['granularity'],'leaf')
+        self.assertEqual(package['label_identity'],
+                         {'schema':'leaf','dictionary':'current','digest':package['label_identity']['digest']})
         first=self.expect('export preview',{'export':'run01','limit':1},next='a')
         second=self.expect('export preview',{'export':'run01','limit':1,'after':'a'},next=None)
         self.assertEqual([row['clip'] for row in first['entries']+second['entries']],['a','b'])
@@ -22,16 +25,21 @@ class TestExports(ReviewCase):
 
     def test_partial_package_has_unresolved_ids_and_no_synthetic_rows(self):
         self.submit(form('a','east','x-rail'),form('a','west','x-rail'))
-        self.expect('export create',EXP,included=1,unresolved=['b','c','d'])
-        self.expect('export locate',{'export':'run01','clip':'c'},included=False,unresolved=True)
-        self.expect('export unresolved',{'export':'run01','limit':2},pending=['b','c'],remaining=1,next='c')
+        package=self.expect('export create',EXP,included=1,unresolved=['b','c','d'])
+        reasons={entry['clip']:entry['reason'] for entry in package['exclusions']}
+        self.assertEqual(reasons,{'b':'missing_side','c':'missing_side','d':'missing_side'})
+        self.expect('export locate',{'export':'run01','clip':'c'},included=False,unresolved=True,reason='missing_side')
+        view=self.expect('export unresolved',{'export':'run01','limit':2},pending=['b','c'],remaining=1,next='c')
+        self.assertEqual([entry['reason'] for entry in view['exclusions']],['missing_side','missing_side'])
 
-    def test_export_identifier_cannot_rebind_board(self):
+    def test_export_identifier_cannot_rebind_board_or_granularity(self):
         self.publication()
         self.use('board freeze',**{**BOARD,'board':'other'})
         with self.assertRaises(ValueError):
             self.use('export create',board='other',export='run01')
-        self.expect('export info',{'export':'run01'},board='station')
+        with self.assertRaises(ValueError):
+            self.use('export create',board='station',export='run01',granularity='family')
+        self.expect('export info',{'export':'run01'},board='station',granularity='leaf')
         self.expect('export list',{'board':'other'},exports=[])
 
     def test_locale_export_preserves_parent_digest(self):
@@ -52,3 +60,52 @@ class TestExports(ReviewCase):
         result=self.expect('export locale',{'export':'run01','locale':'zh'},rows=0)
         self.assertEqual(result['csv'],'clip,locator,locale,label,length_ms\n')
         self.expect('export locale-totals',{'export':'run01'},by_locale={},unresolved=4)
+
+    def test_leaf_default_drops_a_pair_whose_codes_come_from_different_dictionaries(self):
+        self.submit(form('a','east','x-rail'),form('a','west','x-rail'),
+                    form('b','east','y-bus'),form('b','west','y-bus','old'))
+        leaf=self.expect('export create',EXP,included=1,unresolved=['b','c','d'])
+        b_entry=next(entry for entry in leaf['exclusions'] if entry['clip']=='b')
+        self.assertEqual(b_entry['reason'],'leaf_dictionary_mismatch')
+        self.assertEqual(b_entry['right_dictionary'],'old')
+        self.assertEqual(leaf['label_identity']['dictionary'],'current')
+
+    def test_family_granularity_keeps_both_supported_clips_with_family_labels(self):
+        self.submit(form('a','east','x-rail'),form('a','west','x-rail'),
+                    form('b','east','y-bus'),form('b','west','y-bus','old'))
+        family=self.expect('export create',{'board':'station','export':'fam','granularity':'family'},
+                           included=2,schema='family',dictionary='mobility',unresolved=['c','d'])
+        self.assertEqual(family['granularity'],'family')
+        self.assertEqual(family['label_identity']['schema'],'family')
+        self.assertEqual(family['label_identity']['bridge'],'mobility')
+        self.assertEqual(family['label_identity']['dictionaries'],['current','old'])
+        preview=self.use('export preview',export='fam')
+        self.assertEqual({row['label'] for row in preview['entries']},{'vehicle'})
+        self.assertEqual({row['clip'] for row in preview['entries']},{'a','b'})
+        reasons={entry['clip']:entry['reason'] for entry in family['exclusions']}
+        self.assertEqual(reasons,{'c':'missing_side','d':'missing_side'})
+
+    def test_family_disagreement_is_excluded_with_a_distinct_reason(self):
+        self.submit(form('a','east','x-rail'),form('a','west','no-call'))
+        family=self.expect('export create',{'board':'station','export':'fam','granularity':'family'},included=0)
+        entry=family['exclusions'][0]
+        self.assertEqual(entry['clip'],'a')
+        self.assertEqual(entry['reason'],'different_family')
+        self.assertEqual((entry['left_family'],entry['right_family']),('vehicle','background'))
+
+    def test_family_without_shared_bridge_is_uncomparable(self):
+        alien={'dictionary':'elsewhere','bridge':'transit','language':'multi','labels':[
+            {'code':'y-bus','family':'vehicle','meaning':'tram'}]}
+        self.use('dictionary register',**alien)
+        self.submit(form('a','east','x-rail'),{**form('a','west','y-bus'),'dictionary':'elsewhere'})
+        family=self.expect('export create',{'board':'station','export':'fam','granularity':'family'},included=0)
+        self.assertEqual(family['exclusions'][0]['reason'],'no_common_bridge')
+
+    def test_same_export_name_is_idempotent_for_the_same_granularity(self):
+        self.submit(*full())
+        first=self.use('export create',**EXP)
+        second=self.use('export create',**EXP)
+        self.assertEqual(second['status'],'existing')
+        self.assertEqual(second['sha256'],first['sha256'])
+        with self.assertRaises(ValueError):
+            self.use('export create',board='station',export='run01',granularity='family')
