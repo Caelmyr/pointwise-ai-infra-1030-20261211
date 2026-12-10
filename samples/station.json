@@ -1,0 +1,34 @@
+{
+  "board": "station",
+  "dictionary": "current",
+  "roles": [
+    "east",
+    "west"
+  ],
+  "clips": [
+    {
+      "clip": "a",
+      "locator": "r-a",
+      "length_ms": 200,
+      "locale": "en"
+    },
+    {
+      "clip": "b",
+      "locator": "r-b",
+      "length_ms": 400,
+      "locale": "zh"
+    },
+    {
+      "clip": "c",
+      "locator": "r-c",
+      "length_ms": 600,
+      "locale": "en"
+    },
+    {
+      "clip": "d",
+      "locator": "r-d",
+      "length_ms": 800,
+      "locale": "zh"
+    }
+  ]
+}

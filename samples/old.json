@@ -1,0 +1,17 @@
+{
+  "dictionary": "old",
+  "bridge": "mobility",
+  "language": "multi",
+  "labels": [
+    {
+      "code": "y-bus",
+      "family": "vehicle",
+      "meaning": "trolleybus"
+    },
+    {
+      "code": "rain",
+      "family": "background",
+      "meaning": "outdoor rainfall"
+    }
+  ]
+}

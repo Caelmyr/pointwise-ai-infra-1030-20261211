@@ -1,0 +1,22 @@
+{
+  "dictionary": "current",
+  "bridge": "mobility",
+  "language": "multi",
+  "labels": [
+    {
+      "code": "x-rail",
+      "family": "vehicle",
+      "meaning": "commuter rail"
+    },
+    {
+      "code": "y-bus",
+      "family": "vehicle",
+      "meaning": "city bus"
+    },
+    {
+      "code": "no-call",
+      "family": "background",
+      "meaning": "room sound"
+    }
+  ]
+}

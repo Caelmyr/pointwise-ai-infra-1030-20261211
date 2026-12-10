@@ -1,0 +1,9 @@
+{
+  "client": "desk",
+  "version": 1,
+  "schema": "leaf",
+  "dictionary": "current",
+  "boards": [
+    "station"
+  ]
+}
